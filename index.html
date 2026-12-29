@@ -54,7 +54,7 @@ ul{list-style:none;padding:0;margin:0;max-height:330px;overflow:auto}li button{w
 const $=i=>document.getElementById(i), brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const sb=supabase.createClient(CONFIG.url,CONFIG.key); let pagas={},todas=[],e2e=null,vez=0;
 // TROQUE "SEU NOME" pelo seu nome
-const NOMES=['SEU NOME','Helena'];
+const NOMES=['João Victor','Maria Helena'];
 $('quem').add(new Option('Quem pagou?',''));NOMES.forEach(n=>$('quem').add(new Option(n,n)));
 for(let n=400;n>0;n--){const b=document.createElement('button');b.textContent=n;b.id='p'+n;
  b.onclick=()=>{if(!pagas[n]){$('parcela').value=n;$('salvar').scrollIntoView({block:'center'})}else alert(`Parcela ${n}: ${pagas[n].quem} em ${dia(pagas[n].data)}`)};$('grade').append(b)}

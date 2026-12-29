@@ -1,0 +1,134 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nossa casa</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3fb;--card:#fff;--tx:#14233f;--mut:#56657f;--line:#cdd8ea;--blue:#1d4fbf;--on:#fff;--sun:#ffc531;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1830;--card:#172444;--tx:#eef3ff;--mut:#a9b8d6;--line:#31436b;--blue:#7ea6ff;--on:#0e1830;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:20px 16px;display:grid;gap:16px}
+.box{background:var(--card);border-radius:16px;padding:18px;min-width:0}
+.topo{display:flex;flex-wrap:wrap;gap:20px;align-items:center}
+#casa{width:150px;height:150px;background:linear-gradient(to top,var(--sun) var(--p,0%),var(--line) var(--p,0%));clip-path:polygon(50% 0,100% 40%,90% 40%,90% 100%,60% 100%,60% 68%,40% 68%,40% 100%,10% 100%,10% 40%,0 40%);transition:--p .6s}
+#total{font-size:clamp(2.4rem,9vw,4rem);font-weight:800;color:var(--blue);line-height:1.1}
+h2{margin:0 0 8px;font-size:1.15rem}p{margin:4px 0;color:var(--mut)}
+input,select,button{font:inherit;width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--tx);margin-top:8px}
+button{background:var(--blue);color:var(--on);border:0;font-weight:600;cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--sun)}
+#solta{display:block;border:2px dashed var(--blue);border-radius:12px;padding:20px;text-align:center;cursor:pointer}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;margin-top:10px}
+#grade button{margin:0;padding:0;aspect-ratio:1;font-size:.8rem;background:var(--bg);color:var(--mut);border-radius:6px}
+#grade button.ok{background:var(--blue);color:var(--on);box-shadow:inset 0 -5px var(--sun)}
+li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+ul{list-style:none;padding:0;margin:0;max-height:330px;overflow:auto}li button{width:auto;margin:0;padding:4px 10px;background:none;color:var(--blue)}
+</style></head><body><main>
+<form class="box" id="login"><h2>Entrar na nossa casa</h2>
+<input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
+<input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+<button>Entrar</button><p id="erro" role="alert"></p></form>
+<div id="app" hidden style="display:grid;gap:16px">
+ <section class="box topo"><div id="casa" aria-hidden="true"></div><div>
+  <h2>Nossa casa e nosso casamento</h2><div id="total"></div><p id="resumo"></p><p id="ritmo"></p><p id="cada"></p></div></section>
+ <div class="duas">
+  <section class="box"><h2>Novo Pix</h2>
+   <label id="solta">Toque ou arraste o comprovante aqui<input id="file" type="file" accept="image/*,application/pdf" hidden></label>
+   <p id="status" role="status"></p>
+   <input id="valor" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" aria-label="Valor">
+   <select id="parcela" aria-label="Parcela"></select>
+   <input id="quem" placeholder="Quem pagou" aria-label="Quem pagou" list="nomes"><datalist id="nomes"><option value="Helena"></datalist>
+   <input id="data" type="date" aria-label="Data">
+   <button id="salvar">Salvar parcela</button></section>
+  <section class="box"><h2>Últimos pagamentos</h2><ul id="hist"></ul></section>
+ </div>
+ <section class="box"><h2>As 400 parcelas</h2>
+  <select id="filtro" aria-label="Filtrar"><option value="">Todas</option><option value="livre">Só as livres</option><option value="ok">Só as pagas</option></select>
+  <div id="grade"></div></section>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=i=>document.getElementById(i), brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const sb=supabase.createClient(CONFIG.url,CONFIG.key); let pagas={},e2e=null,vez=0;
+for(let n=400;n>0;n--){const b=document.createElement('button');b.textContent=n;b.id='p'+n;
+ b.onclick=()=>{if(!pagas[n]){$('parcela').value=n;$('salvar').scrollIntoView({block:'center'})}else alert(`Parcela ${n}: ${pagas[n].quem} em ${dia(pagas[n].data)}`)};$('grade').append(b)}
+const dia=d=>d.split('-').reverse().join('/');
+function filtrar(){const f=$('filtro').value;for(let n=1;n<=400;n++)$('p'+n).hidden=f&&(f==='ok')!==!!pagas[n]}
+$('filtro').onchange=filtrar;
+async function carregar(){
+ const {data,error}=await sb.from('parcelas').select('*').order('data',{ascending:false});
+ if(error){$('status').textContent='Erro ao carregar: '+error.message;return}
+ pagas={};let soma=0;const cada={};
+ data.forEach(p=>{pagas[p.numero]=p;soma+=p.numero;cada[p.quem||'Sem nome']=(cada[p.quem||'Sem nome']||0)+p.numero});
+ const pct=soma/80200*100;
+ $('casa').style.setProperty('--p',pct+'%');$('total').textContent=brl(soma);
+ $('resumo').textContent=`${pct.toFixed(1).replace('.',',')}% de ${brl(80200)}. Faltam ${brl(80200-soma)} em ${400-data.length} parcelas.`;
+ const sem=Math.max((new Date(2027,11,31)-new Date())/6048e5,1);
+ $('ritmo').textContent=`Ritmo até o fim de 2027: ${brl((80200-soma)/sem)} por semana.`;
+ $('cada').textContent=Object.entries(cada).map(([q,v])=>`${q}: ${brl(v)}`).join(' | ');
+ $('parcela').replaceChildren(new Option('Escolha a parcela',''));
+ for(let n=400;n>0;n--){$('p'+n).className=pagas[n]?'ok':'';if(!pagas[n])$('parcela').add(new Option('R$ '+n,n))}
+ $('hist').replaceChildren(...data.slice(0,30).map(p=>{const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+  s.textContent=`R$ ${p.numero}, ${p.quem}, ${dia(p.data)}`;b.textContent='Desfazer';
+  b.onclick=async()=>{if(confirm('Desfazer a parcela '+p.numero+'?')){await sb.from('parcelas').delete().eq('numero',p.numero);carregar()}};
+  li.append(s,b);return li}));
+ filtrar();
+}
+function sugerir(){const v=Number($('valor').value);if(Number.isInteger(v)&&v>0&&v<=400&&!pagas[v])$('parcela').value=v}
+$('valor').oninput=sugerir;
+function extrair(t){
+ const num=s=>Number(s.replace(/[.\s]/g,'').replace(',','.'));
+ const m=t.match(/R\s?[$S]\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i)||t.match(/valor\D{0,20}?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+ const d=t.match(/\b(\d{2})\/(\d{2})\/(20\d{2})\b/);
+ const x=t.match(/\b(\d{1,2})\s*(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?\s*(?:de\s+)?(20\d{2})/i);
+ let data='';
+ if(d)data=`${d[3]}-${d[2]}-${d[1]}`;
+ else if(x){const mes='jan fev mar abr mai jun jul ago set out nov dez'.split(' ').indexOf(x[2].toLowerCase())+1;data=`${x[3]}-${String(mes).padStart(2,'0')}-${x[1].padStart(2,'0')}`}
+ const id=t.match(/\bE\d{20}[A-Za-z0-9]{11}\b/);
+ return{valor:m?num(m[1]):null,data,id:id?id[0]:null,agendado:/agendad|agendamento/i.test(t)};
+}
+async function texto(file){
+ let fonte=file;
+ if(file.type==='application/pdf'){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const pg=await(await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise).getPage(1);
+  const vp=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;fonte=c;
+ }
+ return(await Tesseract.recognize(fonte,'por')).data.text;
+}
+async function ler(file){
+ if(!file)return;const minha=++vez;e2e=null;['valor','parcela','data'].forEach(i=>$(i).value='');
+ $('status').textContent='Lendo o comprovante… a primeira vez demora mais.';$('salvar').disabled=true;
+ try{
+  const r=extrair(await texto(file));
+  if(minha!==vez)return;
+  e2e=r.id;$('data').value=r.data;
+  if(!r.valor)throw new Error('Não achei o valor');
+  $('valor').value=r.valor;sugerir();
+  $('status').textContent=r.agendado?'Atenção: parece um Pix agendado.':`Li ${brl(r.valor)}. Confira antes de salvar.`;
+ }catch(x){if(minha===vez)$('status').textContent='Não consegui ler o valor. Preencha à mão.'}
+ if(minha===vez)$('salvar').disabled=false;
+}
+$('file').onchange=e=>{ler(e.target.files[0]);e.target.value=''};
+$('solta').ondragover=e=>e.preventDefault();
+$('solta').ondrop=e=>{e.preventDefault();ler(e.dataTransfer.files[0])};
+$('salvar').onclick=async()=>{
+ const numero=Number($('parcela').value);if(!numero){$('status').textContent='Escolha a parcela.';return}
+ $('salvar').disabled=true;
+ const linha={numero,valor:Number($('valor').value)||numero,quem:$('quem').value.trim(),e2e};
+ if($('data').value)linha.data=$('data').value;
+ const {error}=await sb.from('parcelas').insert(linha);
+ $('salvar').disabled=false;
+ if(error){$('status').textContent=error.code==='23505'?'Essa parcela ou esse comprovante já foi registrado.':error.message;return}
+ $('status').textContent=`Parcela ${numero} salva.`;e2e=null;$('valor').value=$('data').value='';carregar();
+};
+function entrou(s){$('login').hidden=!!s;$('app').hidden=!s;if(s)carregar()}
+$('login').onsubmit=async e=>{e.preventDefault();const {data,error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('senha').value});
+ if(error)$('erro').textContent='E-mail ou senha incorretos, ou Supabase não configurado.';else entrou(data.session)};
+sb.auth.getSession().then(({data})=>entrou(data.session));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('app').hidden)carregar()});
+</script></body></html>

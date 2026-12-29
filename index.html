@@ -37,10 +37,10 @@ ul{list-style:none;padding:0;margin:0;max-height:330px;overflow:auto}li button{w
    <p id="status" role="status"></p>
    <input id="valor" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" aria-label="Valor">
    <select id="parcela" aria-label="Parcela"></select>
-   <input id="quem" placeholder="Quem pagou" aria-label="Quem pagou" list="nomes"><datalist id="nomes"><option value="Helena"></datalist>
+   <select id="quem" aria-label="Quem pagou"></select>
    <input id="data" type="date" aria-label="Data">
    <button id="salvar">Salvar parcela</button></section>
-  <section class="box"><h2>Últimos pagamentos</h2><ul id="hist"></ul></section>
+  <section class="box"><h2>Últimos pagamentos</h2><ul id="hist"></ul><button id="backup" type="button">Baixar backup (CSV)</button></section>
  </div>
  <section class="box"><h2>As 400 parcelas</h2>
   <select id="filtro" aria-label="Filtrar"><option value="">Todas</option><option value="livre">Só as livres</option><option value="ok">Só as pagas</option></select>
@@ -52,7 +52,10 @@ ul{list-style:none;padding:0;margin:0;max-height:330px;overflow:auto}li button{w
 <script src="config.js"></script>
 <script>
 const $=i=>document.getElementById(i), brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const sb=supabase.createClient(CONFIG.url,CONFIG.key); let pagas={},e2e=null,vez=0;
+const sb=supabase.createClient(CONFIG.url,CONFIG.key); let pagas={},todas=[],e2e=null,vez=0;
+// TROQUE "SEU NOME" pelo seu nome
+const NOMES=['SEU NOME','Helena'];
+$('quem').add(new Option('Quem pagou?',''));NOMES.forEach(n=>$('quem').add(new Option(n,n)));
 for(let n=400;n>0;n--){const b=document.createElement('button');b.textContent=n;b.id='p'+n;
  b.onclick=()=>{if(!pagas[n]){$('parcela').value=n;$('salvar').scrollIntoView({block:'center'})}else alert(`Parcela ${n}: ${pagas[n].quem} em ${dia(pagas[n].data)}`)};$('grade').append(b)}
 const dia=d=>d.split('-').reverse().join('/');
@@ -61,7 +64,7 @@ $('filtro').onchange=filtrar;
 async function carregar(){
  const {data,error}=await sb.from('parcelas').select('*').order('data',{ascending:false});
  if(error){$('status').textContent='Erro ao carregar: '+error.message;return}
- pagas={};let soma=0;const cada={};
+ todas=data;pagas={};let soma=0;const cada={};
  data.forEach(p=>{pagas[p.numero]=p;soma+=p.numero;cada[p.quem||'Sem nome']=(cada[p.quem||'Sem nome']||0)+p.numero});
  const pct=soma/80200*100;
  $('casa').style.setProperty('--p',pct+'%');$('total').textContent=brl(soma);
@@ -119,12 +122,24 @@ $('solta').ondrop=e=>{e.preventDefault();ler(e.dataTransfer.files[0])};
 $('salvar').onclick=async()=>{
  const numero=Number($('parcela').value);if(!numero){$('status').textContent='Escolha a parcela.';return}
  $('salvar').disabled=true;
- const linha={numero,valor:Number($('valor').value)||numero,quem:$('quem').value.trim(),e2e};
+ if(!$('quem').value){$('status').textContent='Escolha quem pagou.';return}
+ const pago=Number($('valor').value)||numero;
+ if(Math.abs(pago-numero)>0.001&&!confirm(`O Pix é de ${brl(pago)}, mas a parcela é de ${brl(numero)}. O total vai somar ${brl(numero)}. Salvar mesmo assim?`)){$('salvar').disabled=false;return}
+ const linha={numero,valor:pago,quem:$('quem').value,e2e};
  if($('data').value)linha.data=$('data').value;
  const {error}=await sb.from('parcelas').insert(linha);
  $('salvar').disabled=false;
  if(error){$('status').textContent=error.code==='23505'?'Essa parcela ou esse comprovante já foi registrado.':error.message;return}
  $('status').textContent=`Parcela ${numero} salva.`;e2e=null;$('valor').value=$('data').value='';carregar();
+};
+$('backup').onclick=async()=>{
+ const {data,error}=await sb.from('parcelas').select('*').order('numero');
+ if(error){$('status').textContent='Não foi possível gerar o backup.';return}
+ const cel=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const linhas=[['Parcela','Valor do Pix','Quem pagou','Data','ID da transação'],...data.map(p=>[p.numero,Number(p.valor).toFixed(2).replace('.',','),p.quem,p.data,p.e2e])];
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+linhas.map(l=>l.map(cel).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ a.download=`parcelas-${new Date().toISOString().slice(0,10)}.csv`;a.click();
 };
 function entrou(s){$('login').hidden=!!s;$('app').hidden=!s;if(s)carregar()}
 $('login').onsubmit=async e=>{e.preventDefault();const {data,error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('senha').value});

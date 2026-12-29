@@ -9,4 +9,4 @@ alter table parcelas enable row level security;
 -- TROQUE pelos e-mails de vocês
 create policy "so o casal" on parcelas for all to authenticated
 using (auth.jwt()->>'email' in ('joaovccdlular@gmail.com','maria87025912@gmail.com'))
-with check (auth.jwt()->>'email' in ('joaovccdlular@gmail.com','helena@email.com'));
+with check (auth.jwt()->>'email' in ('joaovccdlular@gmail.com','maria87025912@gmail.com'));
